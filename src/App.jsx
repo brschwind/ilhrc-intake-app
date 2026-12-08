@@ -3268,7 +3268,7 @@ async function captureCoverCameraPhoto() {
   }
 }
 
-function startManualEntry() {
+function startManualEntry(intakeMode = "book") {
   setCoverFile(null);
   setCoverPhoto(null);
   stopCoverCamera();
@@ -3287,6 +3287,7 @@ function startManualEntry() {
     manual_fields: [],
   });
   setBookData({
+    intake_mode: intakeMode,
     title: "",
     curriculum: "",
     publisher: "",
@@ -4916,7 +4917,8 @@ function getWeightFromBookData(data) {
 
 async function saveItem() {
   if (!bookData || isSaving) return;
-  if (!coverFile) {
+  const isBulkCategory = bookData.intake_mode === "bulk";
+  if (!coverFile && !isBulkCategory) {
     setAnalysisStatus("Take a cover photo before saving this book.");
     await startCoverCamera("listing");
     return;
@@ -4927,6 +4929,11 @@ async function saveItem() {
   setAnalysisStatus("Checking inventory...");
 
   try {
+  if (isBulkCategory && !String(bookData.title || "").trim()) {
+    alert("Enter a listing name, such as Flash Cards or Music CDs.");
+    return;
+  }
+
   const itemDraft = {
     title: bookData.title || "",
     curriculum: knownCurriculum(bookData.curriculum),
@@ -5125,10 +5132,10 @@ if (!existingItem && !exactIsbnMatchDeclined && !exactPublisherMatchDeclined) {
 
     const duplicateImageUrl = await uploadCoverImage(coverFile);
     const duplicateUpdates = {
-      image_url: duplicateImageUrl,
       updated_at: queuedAt,
       ...buildDuplicateLabelQueueUpdate(existingItem, receivedQuantity, queuedAt),
     };
+    if (duplicateImageUrl) duplicateUpdates.image_url = duplicateImageUrl;
 
     if (
       (existingItem.weight_ounces === null ||
@@ -5357,11 +5364,13 @@ try {
 } 
 
   async function saveAndNext() {
+    const continueWithScanner = bookData?.intake_mode !== "bulk";
     const saved = await saveItem();
     if (!saved) return;
     setIntakeDetailsOpen(false);
     requestAnimationFrame(() => {
       window.scrollTo({ top: 0, behavior: "auto" });
+      if (!continueWithScanner) return;
       intakeScanButtonRef.current?.focus({ preventScroll: true });
       scanBarcode("book");
     });
@@ -8499,7 +8508,7 @@ function renderUserManagement() {
 
     </section>}
 
-    <div className="intake-actions">
+    <div className="intake-actions intake-entry-actions">
       <button
         className="secondary scanner-button"
         ref={intakeScanButtonRef}
@@ -8517,6 +8526,10 @@ function renderUserManagement() {
 
       <button className="secondary" onClick={() => { setAceIntakeOpen(false); startManualEntry(); }}>
         Manual Entry
+      </button>
+
+      <button className="secondary" type="button" onClick={() => { setAceIntakeOpen(false); startManualEntry("bulk"); }}>
+        Bulk / Category
       </button>
     </div>
 
@@ -8656,8 +8669,13 @@ function renderUserManagement() {
 
           {bookData && (
             <section className="card intake-review-card">
-  <h2>Review Book</h2>
-  <div className="intake-book-summary" aria-label="Book summary">
+  <h2>{bookData.intake_mode === "bulk" ? "Create Bulk / Category Listing" : "Review Book"}</h2>
+  {bookData.intake_mode === "bulk" && (
+    <p className="bulk-intake-explainer">
+      Create one SKU for this type of item. The quantity you enter will add that many identical stickers to the print queue. No photo is required.
+    </p>
+  )}
+  <div className="intake-book-summary" aria-label={bookData.intake_mode === "bulk" ? "Bulk listing summary" : "Book summary"}>
     {(coverPhoto || bookData.image_url) && <BookCoverImage src={coverPhoto || bookData.image_url} alt={bookData.title || "Book cover"} width={64} height={88} eager />}
     <div>
       <h3>{bookData.title || "Add a title"}</h3>
@@ -8722,9 +8740,9 @@ function renderUserManagement() {
 
 
   <details className="intake-edit-details" open={intakeDetailsOpen} onToggle={(event) => setIntakeDetailsOpen(event.currentTarget.open)}>
-    <summary>Edit book details</summary>
+    <summary>{bookData.intake_mode === "bulk" ? "Listing details" : "Edit book details"}</summary>
     <div className="intake-detail-fields">
-              <label htmlFor="intake-title">Title</label>
+              <label htmlFor="intake-title">{bookData.intake_mode === "bulk" ? "Listing name" : "Title"}</label>
               <input id="intake-title"
                 value={bookData.title || ""}
                 onChange={(e) => updateIntakeField("title", e.target.value)}
@@ -8859,7 +8877,7 @@ function renderUserManagement() {
 
 
   </div>
-  <div className="intake-required-cover">
+  {bookData.intake_mode !== "bulk" && <div className="intake-required-cover">
     <span role="status">{coverFile ? "Cover photo ready" : "Cover photo required"}</span>
     <button
   className="secondary"
@@ -8881,9 +8899,9 @@ function renderUserManagement() {
 
 
 
-  </div>
+  </div>}
   <details className="intake-more-details">
-    <summary>More details</summary>
+    <summary>{bookData.intake_mode === "bulk" ? "Optional details" : "More details"}</summary>
     <div className="intake-detail-fields">
 <label htmlFor="intake-publisher">Publisher</label>
 <input id="intake-publisher"
@@ -9010,7 +9028,7 @@ function renderUserManagement() {
   </details>
   <div className="intake-save-bar">
     <button className="primary" type="button" onClick={saveAndNext} disabled={isSaving}>
-      {isSaving ? "Saving..." : bundleDraft.active ? "Add to Bundle & Next" : "Save & Next"}
+      {isSaving ? "Saving..." : bundleDraft.active ? "Add to Bundle & Next" : bookData.intake_mode === "bulk" ? "Create Listing & Queue Labels" : "Save & Next"}
     </button>
   </div>
             </section>

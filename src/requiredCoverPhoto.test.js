@@ -21,6 +21,6 @@ test('barcode lookup clears previous photo and resets its camera request on fail
 });
 test('duplicate receipts save the new photo and compact form exposes the required photo action',()=>{
   assert.match(src,/const duplicateImageUrl = await uploadCoverImage\(coverFile\)/);
-  assert.match(src,/image_url: duplicateImageUrl/);
+  assert.match(src,/if \(duplicateImageUrl\) duplicateUpdates\.image_url = duplicateImageUrl/);
   assert.ok(src.indexOf('className="intake-required-cover"')<src.indexOf('className="intake-more-details"'));
 });
